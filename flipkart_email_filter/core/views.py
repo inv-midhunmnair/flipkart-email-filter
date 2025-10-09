@@ -88,18 +88,34 @@ class GoogleAuthCallbackView(APIView):
         access_token = tokens.get("access_token")
         refresh_token = tokens.get("refresh_token")
 
+        userinfo_response = requests.get(
+            "https://www.googleapis.com/oauth2/v2/userinfo",
+            headers={"Authorization": f"Bearer {access_token}"}
+        )
+        
+        google_user_info = userinfo_response.json()
+        google_email = google_user_info.get("email")
+                
         user = User.objects.get(id=user_id)
+        
+        if google_email != user.email:
+            frontend_url = f"http://localhost:3000/?error=wrong_email"
+            return redirect(frontend_url)
+        
         user.is_google_authenticated = True
         user.google_access_token = access_token
         user.google_refresh_token = refresh_token
 
         user.save()
+        
+        frontend_url = f"http://localhost:3000/orders/{user.id}"
 
-        return Response({"success": True, "message": "Google OAuth completed"})
+        return redirect(frontend_url) 
 
 class OrderListAPIView(APIView):
     def get(self, request):
-        orders = Order.objects.prefetch_related('products').all() 
+        user_id = request.GET.get("user_id")
+        orders = Order.objects.filter(user__id=user_id).prefetch_related('products')
         serializer = OrderSerializer(orders, many=True)
         return Response({"orders": serializer.data})
 

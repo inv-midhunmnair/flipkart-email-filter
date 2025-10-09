@@ -47,12 +47,10 @@ def parse_flipkart_emails(emails):
                 order_id_match = re.search(r"order\s+(OD\d+)", text, re.IGNORECASE)
                 order_id = order_id_match.group(1) if order_id_match else None
                 
-                try:
-                    order_obj = Order.objects.get(order_id=order_id)
-                    order_date = order_obj.ordered_date
-                except:
-                    pass
- 
+
+                order_obj = Order.objects.get(order_id=order_id)
+                order_date = order_obj.ordered_date
+
             # Extract products
             products = []
             p_tags = soup.find_all("p")
