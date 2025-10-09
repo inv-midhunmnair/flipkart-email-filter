@@ -50,52 +50,46 @@ def fetch_flipkart_emails_for_user(user_id):
         messages = results.get('messages', [])
         email_bodies = []
 
-        for msg in messages:
-            msg_data = service.users().messages().get(
-                userId='me', id=msg['id']
-            ).execute()
-            payload = msg_data.get('payload', {})
-            parts = payload.get('parts', [])
-            body_data = None
-            headers=payload['headers']
-            date_header = next((h['value'] for h in headers if h['name'].lower() == 'date'), None)
+        if len(messages)>0:
+            for msg in messages:
+                msg_data = service.users().messages().get(
+                    userId='me', id=msg['id']
+                ).execute()
+                payload = msg_data.get('payload', {})
+                parts = payload.get('parts', [])
+                body_data = None
+                headers=payload['headers']
+                date_header = next((h['value'] for h in headers if h['name'].lower() == 'date'), None)
 
-            try:
-                msg_datetime = parsedate_to_datetime(date_header)
-            except Exception:
-                continue
+                try:
+                    msg_datetime = parsedate_to_datetime(date_header)
+                except Exception:
+                    continue
 
-            latest_timestamp = user.last_mail_checked
+                latest_timestamp = user.last_mail_checked
 
-            if latest_timestamp is None:
-                latest_timestamp = datetime(1970, 1, 1, tzinfo=timezone.utc)
-                user.last_mail_checked = latest_timestamp
-                user.save()
-            
-            # print(msg_datetime,"msg time")
-            # print(datetime.now(),"now")
-            
-            ist = pytz.timezone('Asia/Kolkata')
+                if latest_timestamp is None:
+                    latest_timestamp = datetime(1970, 1, 1, tzinfo=timezone.utc)
+                    user.last_mail_checked = latest_timestamp
+                    user.save()
+                
+                ist = pytz.timezone('Asia/Kolkata')
 
-            latest_timestamp =latest_timestamp.astimezone(ist)
-            
-            # print(msg_datetime,"msg time")
-            # print(latest_timestamp,"last")
-            
-            if msg_datetime <= latest_timestamp:
-                continue
-            
-            # print("hi")
-            for part in parts:
-                if part.get('mimeType') == 'text/html':
-                    body_data = part['body'].get('data')
-                    break
-            
-            if body_data:
-                decoded_body = base64.urlsafe_b64decode(body_data).decode('utf-8')
-                email_bodies.append(decoded_body)
+                latest_timestamp =latest_timestamp.astimezone(ist)
+                
+                if msg_datetime <= latest_timestamp:
+                    continue
+                
+                for part in parts:
+                    if part.get('mimeType') == 'text/html':
+                        body_data = part['body'].get('data')
+                        break
+                
+                if body_data:
+                    decoded_body = base64.urlsafe_b64decode(body_data).decode('utf-8')
+                    email_bodies.append(decoded_body)
 
-        return email_bodies
+            return email_bodies
 
     except User.DoesNotExist:
         raise ValueError("User not found")
