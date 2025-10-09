@@ -15,9 +15,9 @@ class Order(models.Model):
     user = models.ForeignKey(User,on_delete=models.CASCADE)
     order_id = models.CharField(max_length=200)
     status = models.CharField(50)
-    expected_delivery_date = models.DateField(null=True)
-    actual_delivery_date = models.DateField(null=True)
-    ordered_date = models.DateField(null=True)
+    expected_delivery_date = models.DateField(null=True,blank=True)
+    actual_delivery_date = models.DateField(null=True,blank=True)
+    ordered_date = models.DateField(null=True,blank=True)
     total_amount = models.FloatField(null=True)
     seller = models.CharField(max_length=300,null=True)
     
@@ -25,7 +25,7 @@ class Order(models.Model):
         return self.order_id
 
 class Product(models.Model):
-    order = models.ForeignKey(Order, on_delete=models.CASCADE)
+    order = models.ForeignKey(Order, on_delete=models.CASCADE,related_name="products")
     product_name = models.CharField(max_length=300)
     price = models.FloatField()
     quantity = models.IntegerField()

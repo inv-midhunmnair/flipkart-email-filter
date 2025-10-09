@@ -3,8 +3,11 @@ from googleapiclient.discovery import build
 import base64
 from core.models import User
 from decouple import config
+from email.utils import parsedate_to_datetime
+from datetime import timezone,datetime
+import pytz
 
-def fetch_flipkart_emails_for_user(user_id, max_results=10):
+def fetch_flipkart_emails_for_user(user_id):
     """
     Fetch Flipkart emails for a Google-authenticated user.
     
@@ -41,7 +44,7 @@ def fetch_flipkart_emails_for_user(user_id, max_results=10):
         # Build Gmail API service
         service = build("gmail", "v1", credentials=creds)
         results = service.users().messages().list(
-            userId='me', q=query, maxResults=max_results
+            userId='me', q=query
         ).execute()
 
         messages = results.get('messages', [])
@@ -54,7 +57,35 @@ def fetch_flipkart_emails_for_user(user_id, max_results=10):
             payload = msg_data.get('payload', {})
             parts = payload.get('parts', [])
             body_data = None
+            headers=payload['headers']
+            date_header = next((h['value'] for h in headers if h['name'].lower() == 'date'), None)
 
+            try:
+                msg_datetime = parsedate_to_datetime(date_header)
+            except Exception:
+                continue
+
+            latest_timestamp = user.last_mail_checked
+
+            if latest_timestamp is None:
+                latest_timestamp = datetime(1970, 1, 1, tzinfo=timezone.utc)
+                user.last_mail_checked = latest_timestamp
+                user.save()
+            
+            # print(msg_datetime,"msg time")
+            # print(datetime.now(),"now")
+            
+            ist = pytz.timezone('Asia/Kolkata')
+
+            latest_timestamp =latest_timestamp.astimezone(ist)
+            
+            # print(msg_datetime,"msg time")
+            # print(latest_timestamp,"last")
+            
+            if msg_datetime <= latest_timestamp:
+                continue
+            
+            # print("hi")
             for part in parts:
                 if part.get('mimeType') == 'text/html':
                     body_data = part['body'].get('data')
