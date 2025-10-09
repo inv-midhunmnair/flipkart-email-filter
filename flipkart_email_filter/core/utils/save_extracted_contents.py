@@ -20,13 +20,15 @@ def process_flipkart_emails_batch():
             # Fetch new emails
             new_emails = fetch_flipkart_emails_for_user(user.id)
             new_emails.reverse()
-            if not new_emails:
-                continue
             
             # Parse all emails
             parsed_data = parse_flipkart_emails(new_emails)
             
             print(parsed_data['orders'])
+            
+            if parsed_data['orders'] is None:
+                continue
+            
             for order_data in parsed_data["orders"]:
 
                 try:

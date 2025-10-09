@@ -59,8 +59,9 @@ def parse_flipkart_emails(emails):
             i = 0
             while i < len(p_tags):
                 p_text = p_tags[i].get_text(" ", strip=True)
-                price_match = re.search(r"₨\.?\s*([\d,]+\.?\d*)", p_text)
 
+                # Match price
+                price_match = re.search(r"₨\.?\s*([\d,]+\.?\d*)", p_text)
                 if price_match:
                     price = price_match.group(1)
                     product_name = re.sub(r"₨\.?\s*[\d,]+", "", p_text).strip()
@@ -69,11 +70,13 @@ def parse_flipkart_emails(emails):
                         i += 1
                         continue
 
-                    quantity = 1
-                    for j in range(1, 3):
+                    # Extract quantity using regex from the HTML text
+                    quantity = 0  # default quantity if not found
+                    for j in range(1, 4):  # look at the next few p_tags
                         if i + j < len(p_tags):
                             next_text = p_tags[i + j].get_text(" ", strip=True)
-                            qty_match = re.search(r"Qty:\s*(\d+)", next_text)
+                            # Regex for quantity like "Qty: 2"
+                            qty_match = re.search(r"Qty\s*[:x]?\s*(\d+)", next_text, re.IGNORECASE)
                             if qty_match:
                                 quantity = int(qty_match.group(1))
                                 break
