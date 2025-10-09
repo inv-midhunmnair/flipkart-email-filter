@@ -10,3 +10,25 @@ class User(models.Model):
 
     def __str__(self):
         return self.email
+
+class Order(models.Model):
+    user = models.ForeignKey(User,on_delete=models.CASCADE)
+    order_id = models.CharField(max_length=200)
+    status = models.CharField(50)
+    expected_delivery_date = models.DateField(null=True)
+    actual_delivery_date = models.DateField(null=True)
+    ordered_date = models.DateField(null=True)
+    total_amount = models.FloatField(null=True)
+    seller = models.CharField(max_length=300,null=True)
+    
+    def __str__(self):
+        return self.order_id
+
+class Product(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.CASCADE)
+    product_name = models.CharField(max_length=300)
+    price = models.FloatField()
+    quantity = models.IntegerField()
+    
+    def __str__(self):
+        return self.product_name
