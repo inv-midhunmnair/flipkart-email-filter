@@ -87,7 +87,10 @@ def fetch_flipkart_emails_for_user(user_id):
                 
                 if body_data:
                     decoded_body = base64.urlsafe_b64decode(body_data).decode('utf-8')
-                    email_bodies.append(decoded_body)
+                    email_bodies.append({
+                        "body": decoded_body,
+                        "sent_time": msg_datetime
+                    })
 
             return email_bodies
 
