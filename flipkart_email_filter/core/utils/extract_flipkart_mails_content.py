@@ -1,6 +1,6 @@
 from bs4 import BeautifulSoup
 import re
-from datetime import datetime
+from datetime import datetime,date
 from decimal import Decimal
 
 def parse_flipkart_emails(emails):
@@ -15,15 +15,11 @@ def parse_flipkart_emails(emails):
     """
     parsed_orders = []
 
-    for email_data in emails:
-        try:
-            sent_time = email_data.get('sent_time')
-            html_content = email_data.get('body')
-            if not html_content:
-                continue
-
-            soup = BeautifulSoup(html_content, "html.parser")
-            text = soup.get_text(separator="\n").strip()
+    if len(emails)>0:
+        for html_content in emails:
+            try:
+                soup = BeautifulSoup(html_content, "html.parser")
+                text = soup.get_text(separator="\n").strip()
 
             # --- Determine order status ---
             mail_type = None
@@ -42,126 +38,75 @@ def parse_flipkart_emails(emails):
                 order_id_match = re.search(r"Order ID\s*(OD\d{15,18})", text)
                 order_id = order_id_match.group(1) if order_id_match else None
 
-                # Order date
-                order_date_match = re.search(r"Order placed on\s*(\w{3,9}\s\d{1,2},\s\d{4})", text)
-                order_date = datetime.strptime(order_date_match.group(1), "%b %d, %Y").date() if order_date_match else None
+                    order_date_match = re.search(r"Order placed on\s*([A-Za-z]{3,9}\s+\d{1,2},\s*\d{4})", text)
+                    if order_date_match:
+                        order_date = datetime.strptime(order_date_match.group(1), "%b %d, %Y")
 
-                # # Delivery date
-                # delivery_date_match = re.search(r"Delivery\s*by\s*(\w{3,9},\s\w{3,9}\s\d{1,2},\s\d{4})", text)
-                # delivery_date = datetime.strptime(delivery_date_match.group(1), "%a, %b %d, %Y") if delivery_date_match else None
+                    delivery_date_match = re.search(r"Delivery\s*by\s*[\w,]*\s*(\w{3,9}\s*\d{1,2},\s*\d{4})", text)
+                    if delivery_date_match:
+                        delivery_date = datetime.strptime(delivery_date_match.group(1), "%b %d, %Y")
 
-                # Total payable
-                total_payable_match = re.search(
-                r"(?:Amount Payable(?: on Delivery)?|Amount Paid)\s*₨\.\s*([\d,.]+)",
-                text
-                 )
+                elif status_text == 'Cancelled':
+                    order_id_match = re.search(r"order\s+(OD\d+)", text, re.IGNORECASE)
+                    order_id = order_id_match.group(1) if order_id_match else None
+                    
+                    order_obj = Order.objects.get(order_id=order_id)
+                    order_date = order_obj.ordered_date
 
-                total_payable = float(total_payable_match.group(1).replace(',', '')) if total_payable_match else None
-
-                # Products
-                product_regex = re.compile(
-                    r"(?P<name>.+?)\n₨\.\s*(?P<price>[\d,.]+)"
-                    r"(?:\nDelivery\nby\s*(?P<delivery>.+?))?"
-                    r"\nSeller:\s*(?P<seller>.+?)\nQty:\s*(?P<qty>\d+)",
-                    re.IGNORECASE
-                )
-
+                # Extract products
                 products = []
-                for match in product_regex.finditer(text):
-                    products.append({
-                        "name": match.group("name").strip(),
-                        "price": Decimal(match.group("price").replace(',', '')),
-                        "expected_delivery_date": datetime.strptime(match.group("delivery"),"%a, %b %d, %Y").date(),
-                        "seller": match.group("seller").strip(),
-                        "quantity": int(match.group("qty")),
-                        "status":"confirmed"
-                    })
+                p_tags = soup.find_all("p")
+                i = 0
+                while i < len(p_tags):
+                    p_text = p_tags[i].get_text(" ", strip=True)
+                    price_match = re.search(r"₨\.?\s*([\d,]+\.?\d*)", p_text)
+
+                    if price_match:
+                        price = price_match.group(1)
+                        product_name = re.sub(r"₨\.?\s*[\d,]+", "", p_text).strip()
+
+                        if not product_name or "Amount Payable" in product_name or "Item(s) total" in product_name:
+                            i += 1
+                            continue
+
+                        quantity = 1
+
+                        products.append({
+                            "product_name": product_name,
+                            "price": price,
+                            "quantity": quantity
+                        })
+                    i += 1
+
+                # Seller
+                seller_match = re.search(r"Seller:\s*([\w\d]+)", text)
+                seller = seller_match.group(1) if seller_match else None
+                
+                # Total price
+                total_price = None
+                if status_text == 'Confirmed' and products:
+                    try:
+                        total_price = sum([Decimal(p['price'].replace(',', '')) for p in products])
+                    except Exception:
+                        total_price = None
+                if status_text == 'Cancelled' and products:
+                    try:
+                        total_price = sum([Decimal(p['price'].replace(',', '')) for p in products])
+                    except Exception:
+                        total_price = None
 
                 parsed_orders.append({
                     "order_id": order_id,
-                    "mail_type": mail_type,
+                    "status": status_text,
                     "order_date": order_date,
-                    "total_amount": total_payable,
-                    "products": products
+                    "products": products,
+                    "total_amount": total_price,
+                    "seller": seller,
+                    "delivery_date": delivery_date,
                 })
 
-            elif mail_type == 'cancelled':
-                order_id_match = re.search(r"your order\s*(OD\d{15,18})", text, re.IGNORECASE)
-                order_id = order_id_match.group(1) if order_id_match else None
-
-                product_regex = re.compile(
-                r"(?P<name>.+?)\n₨\.\s*(?P<price>[\d,.]+)"
-                r"(?:\nDelivery\nby\s*(?P<delivery>.+?))?"
-                r"\nSeller:\s*(?P<seller>.+?)\nQty:\s*(?P<qty>\d+)",
-                re.IGNORECASE
-              )
-
-                products = []
-                for match in product_regex.finditer(text):
-                    products.append({
-                        "name": match.group("name").strip(),
-                        "price": float(match.group("price").replace(',', '')),
-                        "seller": match.group("seller").strip(),
-                        "quantity": int(match.group("qty")),
-                        "status":"cancelled"
-                    })
-                
-                parsed_orders.append({
-                    "order_id": order_id,
-                    "mail_type": mail_type,
-                    'products':products
-                })
-
-            elif mail_type == 'shipped':
-                order_id_match = re.search(r"Order ID\s*(OD\d{15,18})", text, re.IGNORECASE)
-                order_id = order_id_match.group(1) if order_id_match else None
-
-                product_regex = re.compile(
-                r"(?P<name>[A-Za-z0-9 ,\-&'()\/]+)\nSeller:\s*(?P<seller>.+?)\nQty:\s*(?P<qty>\d+).*?Item\(s\)\s*total\s*₨\.?\s*(?P<price>\d+)",
-                re.IGNORECASE | re.DOTALL
-            )
-
-                products = []
-                for m in product_regex.finditer(text):
-                    products.append({
-                        "name": m.group("name").strip(),
-                        "seller": m.group("seller").strip(),
-                        "quantity": int(m.group("qty")),
-                        "price": int(m.group("price")),
-                    })
-                
-                parsed_orders.append({
-                    "order_id": order_id,
-                    "mail_type": mail_type,
-                    'products':products
-                })
-
-            elif mail_type == 'delivered':
-                order_id_match = re.search(r"Order ID\s*(OD\d{15,18})", text, re.IGNORECASE)
-                order_id = order_id_match.group(1) if order_id_match else None
-
-                product_regex = re.compile(
-                r"(?P<name>[A-Za-z0-9 ,\-&'()\/]+)\nSeller:\s*(?P<seller>.+?)\nQty:\s*(?P<qty>\d+)",
-                re.IGNORECASE
-            )
-                sent_time = datetime.fromisoformat(sent_time.replace("Z", "+00:00")).date()
-
-                products = []
-                for match in product_regex.finditer(text):
-                    products.append({
-                        "name": match.group("name").strip(),
-                        "seller": match.group("seller").strip(),
-                        "quantity": int(match.group("qty")),
-                    })
-                    parsed_orders.append({
-                        "order_id": order_id,
-                        "mail_type": mail_type,
-                        "actual_delivery_date": sent_time,
-                        "products":products
-                    })
-
-        except Exception as e:
-            parsed_orders.append({"error": str(e)})
+            except Exception as e:
+                parsed_orders.append({"error": str(e)})
 
     return {
         "parsed_count": len(parsed_orders),

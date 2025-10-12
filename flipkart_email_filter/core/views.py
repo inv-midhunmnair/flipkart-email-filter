@@ -371,313 +371,200 @@ class OrderListAPIView(APIView):
 
 
 
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
-from email.utils import parsedate_to_datetime
-from rest_framework.views import APIView
-from rest_framework.response import Response
-from rest_framework import status
-from decouple import config
-from datetime import datetime, timezone
-from core.models import User
-import base64
-import pytz
-
-# Import your utils function
-from core.utils.clean_html_tags import html_to_clean_text  # make sure this points to your utils.py
 
 
-class FetchFlipkartEmailsView(APIView):
-    """
-    Fetch Flipkart emails for a Google-authenticated user via Gmail API.
-    Returns a list of cleaned text bodies suitable for regex parsing with their sent timestamps.
-    """
+# from google.oauth2.credentials import Credentials
+# from googleapiclient.discovery import build
+# import base64
+# from email.utils import parsedate_to_datetime
+# from datetime import timezone
 
-    def get(self, request, id):
-        try:
-            # --- Get user ---
-            user = User.objects.get(id=id)
-            if not user.is_google_authenticated:
-                return Response(
-                    {"error": "User is not Google authenticated"},
-                    status=status.HTTP_403_FORBIDDEN
-                )
+# class FetchFlipkartEmailsView(APIView):
+#     """
+#     Fetch Flipkart emails for an authenticated user
+#     """
+#     def get(self, request, id):
+#         try:
+#             user = User.objects.get(id=id)
 
-            # --- Build Gmail API credentials ---
-            creds = Credentials(
-                token=user.google_access_token,
-                refresh_token=user.google_refresh_token,
-                token_uri="https://oauth2.googleapis.com/token",
-                client_id=config('GOOGLE_CLIENT_ID'),
-                client_secret=config('GOOGLE_CLIENT_SECRET')
-            )
+#             if not user.is_google_authenticated:
+#                 return Response({"error": "User not Google authenticated"}, status=status.HTTP_403_FORBIDDEN)
 
-            # --- Allowed Flipkart sender addresses ---
-            flipkart_senders = [
-                "noreply@ncb.flipkart.com",
-                "noreply@nct.flipkart.com",
-                "no-reply@nct.flipkart.com",
-                "no-reply@ncb.flipkart.com",
-                'ameesha468@gmail.com',
-                "abelabr321@gmail.com"
-            ]
-            query = "from:(" + " OR ".join(flipkart_senders) + ")"
+#             # Build Gmail API credentials
+#             creds = Credentials(
+#                 token=user.google_access_token,
+#                 refresh_token=user.google_refresh_token,
+#                 token_uri="https://oauth2.googleapis.com/token",
+#                 client_id=config('GOOGLE_CLIENT_ID'),
+#                 client_secret=config('GOOGLE_CLIENT_SECRET')
+#             )
 
-            # --- Build Gmail service ---
-            service = build("gmail", "v1", credentials=creds)
-            results = service.users().messages().list(userId='me', q=query).execute()
-            messages = results.get('messages', [])
-            emails_data = []
-
-            if not messages:
-                return Response({
-                    "message_count": 0,
-                    "emails": []
-                })
-
-            # --- Prepare last checked timestamp ---
-            latest_timestamp = user.last_mail_checked
-            if latest_timestamp is None:
-                latest_timestamp = datetime(1970, 1, 1, tzinfo=timezone.utc)
-                user.last_mail_checked = latest_timestamp
-                user.save()
-
-            ist = pytz.timezone('Asia/Kolkata')
-            latest_timestamp = latest_timestamp.astimezone(ist)
-
-            # --- Loop through all messages ---
-            for msg in messages:
-                msg_data = service.users().messages().get(userId='me', id=msg['id']).execute()
-                payload = msg_data.get('payload', {})
-                parts = payload.get('parts', [])
-                headers = payload.get('headers', [])
-
-                # Extract sent time
-                date_header = next((h['value'] for h in headers if h['name'].lower() == 'date'), None)
-                if not date_header:
-                    continue
-
-                try:
-                    msg_datetime = parsedate_to_datetime(date_header)
-                except Exception:
-                    continue
-
-                # Skip older emails
-                # if msg_datetime <= latest_timestamp:
-                #     continue
-
-                # Extract HTML body
-                body_data = None
-                for part in parts:
-                    if part.get('mimeType') == 'text/html':
-                        body_data = part['body'].get('data')
-                        break
-
-                if not body_data:
-                    continue
-
-                decoded_body = base64.urlsafe_b64decode(body_data).decode('utf-8')
-
-                # --- Use your utils function to clean HTML into plain text ---
-                clean_text = html_to_clean_text(decoded_body)
-
-                emails_data.append({
-                    "body": clean_text,
-                    "sent_time": msg_datetime.isoformat()
-                })
-
-            # --- Return structured response ---
-            return Response({
-                "message_count": len(emails_data),
-                "emails": emails_data
-            }, status=status.HTTP_200_OK)
-
-        except User.DoesNotExist:
-            return Response(
-                {"error": "User not found"},
-                status=status.HTTP_404_NOT_FOUND
-            )
-        except Exception as e:
-            return Response(
-                {"error": str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+#             flipkart_senders = [
+#                 "noreply@ncb.flipkart.com",
+#                 "noreply@nct.flipkart.com",
+#                 "no-reply@nct.flipkart.com",
+#                 "no-reply@ncb.flipkart.com"
+#                 ]
             
-from rest_framework.views import APIView
-from rest_framework.response import Response
-from rest_framework import status
-import re
+#             # --- Fetch Flipkart emails ---
+#             service = build("gmail", "v1", credentials=creds)
+#             query = "from:(" + " OR ".join(flipkart_senders) + ")"
+#             results = service.users().messages().list(userId='me', q=query, maxResults=10).execute()
+#             messages = results.get('messages', [])
 
-class ParseFlipkartEmailsView(APIView):
-    """
-    Parse multiple Flipkart 'Order Placed' email bodies and return structured order details.
-    """
+#             email_bodies = []
 
-    def post(self, request):
-        try:
-            emails = request.data.get("emails")
-            if not emails or not isinstance(emails, list):
-                return Response(
-                    {"error": "No emails list provided"},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
+#             for msg in messages:
+#                 msg_data = service.users().messages().get(userId='me', id=msg['id'],format='full').execute()
+#                 payload = msg_data.get('payload', {})
+#                 parts = payload.get('parts', [])
+#                 body_data = None
+#                 headers=payload['headers']
+#                 date_header = next((h['value'] for h in headers if h['name'].lower() == 'date'), None)
 
-            parsed_results = []
+#                 try:
+#                     msg_datetime = parsedate_to_datetime(date_header)
+#                 except Exception:
+#                     continue
 
-            for email in emails:
-                if "body" not in email:
-                    continue  # Skip emails without body
-
-                body = email["body"]
-                sent_time = email.get("sent_time")
-
-                parsed_data = self.parse_email(body)
-                parsed_data["sent_time"] = sent_time
-                parsed_results.append(parsed_data)
-
-            return Response(
-                {"parsed_emails": parsed_results, "count": len(parsed_results)},
-                status=status.HTTP_200_OK
-            )
-
-        except Exception as e:
-            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-    def parse_email(self, text):
-        """Extract details from Flipkart 'Order Placed' email using regex."""
-
-        if 'Your order has been successfully placed' in text:
-            mail_type = 'order placed'
-        
-        elif ' has been cancelled by the seller' in text:
-            mail_type = 'cancelled'
-        
-        elif 'your order have been shipped' in text:
-            mail_type = 'shipped'
-        
-        elif 'your order has been' in text:
-            mail_type = 'delivered'
-        
-        if mail_type == 'order placed':
-            # Order ID
-            order_id_match = re.search(r"Order ID\s*(OD\d{15,18})", text)
-            order_id = order_id_match.group(1) if order_id_match else None
-
-            # Order date
-            order_date_match = re.search(r"Order placed on\s*(\w{3,9}\s\d{1,2},\s\d{4})", text)
-            order_date = order_date_match.group(1) if order_date_match else None
-
-            # Delivery date (general)
-            # delivery_date_match = re.search(
-            #     r"Delivery\s*by\s*(\w{3,9},\s\w{3,9}\s\d{1,2},\s\d{4})", text
-            # )
-            # delivery_date = delivery_date_match.group(1) if delivery_date_match else None
-
-            # Total payable
-            total_payable_match = re.search(
-                r"(?:Amount Payable(?: on Delivery)?|Amount Paid)\s*₨\.\s*([\d,.]+)",
-                text
-            )
-
-            total_payable = float(total_payable_match.group(1).replace(',', '')) if total_payable_match else None
-
-            # Products (multiple)
-            product_regex = re.compile(
-            r"(?P<name>.+?)\n₨\.\s*(?P<price>[\d,.]+)"
-            r"(?:\nDelivery\s*by\s*(?P<delivery>[A-Za-z]{3,9},?\s*[A-Za-z]{3,9}\s*\d{1,2},?\s*\d{4}))?"
-            r"\nSeller:\s*(?P<seller>.+?)\nQty:\s*(?P<qty>\d+)",
-            re.IGNORECASE
-        )
-
-            products = []
-            for match in product_regex.finditer(text):
-                products.append({
-                    "name": match.group("name").strip(),
-                    "price": float(match.group("price").replace(',', '')),
-                    "seller": match.group("seller").strip(),
-                    "expected_delivery_date":  match.group("delivery").strip() if match.group("delivery") else None,
-                    "qty": int(match.group("qty")),
-                    "status":"cancelled"
-                })
-
-            return {
-                "order_id": order_id,
-                "order_date": order_date,
-                # "delivery_date": delivery_date,
-                "total_payable": total_payable,
-                "products": products,
-                "mail_type": mail_type 
-            }
-
-        elif mail_type == 'cancelled':
-            order_id_match = re.search(r"your order\s*(OD\d{15,18})", text, re.IGNORECASE)
-            order_id = order_id_match.group(1) if order_id_match else None
-            
-            product_regex = re.compile(
-            r"(?P<name>.+?)\n₨\.\s*(?P<price>[\d,.]+)"
-            r"\nSeller:\s*(?P<seller>.+?)\nQty:\s*(?P<qty>\d+)",
-            re.IGNORECASE
-        )
-
-            products = []
-            for match in product_regex.finditer(text):
-                products.append({
-                    "name": match.group("name").strip(),
-                    "price": float(match.group("price").replace(',', '')),
-                    "seller": match.group("seller").strip(),
-                    "qty": int(match.group("qty")),
-                    "status":"cancelled"
-                })
-            
-            return{
-                'order_id': order_id,
-                'mail_type':mail_type,
-                'products':products
-            }
-        
-        elif mail_type == 'shipped':
-            order_id_match = re.search(r"Order ID\s*(OD\d{15,18})", text, re.IGNORECASE)
-            order_id = order_id_match.group(1) if order_id_match else None
-            
-            product_regex = re.compile(
-                r"(?P<name>[A-Za-z0-9 ,\-&'()\/]+)\nSeller:\s*(?P<seller>.+?)\nQty:\s*(?P<qty>\d+).*?Item\(s\)\s*total\s*₨\.?\s*(?P<price>\d+)",
-                re.IGNORECASE | re.DOTALL
-            )
-
-            products = []
-            for m in product_regex.finditer(text):
-                products.append({
-                    "product_name": m.group("name").strip(),
-                    "seller": m.group("seller").strip(),
-                    "quantity": int(m.group("qty")),
-                    "price": int(m.group("price")),
-                })
-
-            print(products)
-            return{
-                'order_id': order_id,
-                'status':mail_type,
-                'products':products
-            }
-            
-        elif mail_type == 'delivered':
-            order_id_match = re.search(r"Order ID\s*(OD\d{15,18})", text, re.IGNORECASE)
-            order_id = order_id_match.group(1) if order_id_match else None
-            
-            product_regex = re.compile(
-            r"(?P<name>[A-Za-z0-9 ,\-&'()\/]+)\nSeller:\s*(?P<seller>.+?)\nQty:\s*(?P<qty>\d+)",
-            re.IGNORECASE
-        )
-            products = []
-            for match in product_regex.finditer(text):
-                products.append({
-                    "name": match.group("name").strip(),
-                    "seller": match.group("seller").strip(),
-                    "qty": int(match.group("qty")),
-                })
+#                 latest_timestamp = user.last_mail_checked
+#                 if latest_timestamp is None:
+#                     latest_timestamp = datetime(1970, 1, 1, tzinfo=timezone.utc)
+                    
+#                 # if msg_datetime <= latest_timestamp:
+#                 #     continue
+#                 print(msg_datetime,"Message Time")
+#                 for part in parts:
+#                     if part.get('mimeType') == 'text/html':
+#                         body_data = part['body'].get('data')
+#                         break
                 
-            return{
-                'order_id': order_id,
-                'products':products,
-                'status':mail_type
-            }
+#                 if body_data:
+#                     decoded_body = base64.urlsafe_b64decode(body_data).decode('utf-8')
+#                     email_bodies.append(decoded_body)
+
+#             return Response({
+#                 "message_count": len(email_bodies),
+#                 "emails": email_bodies
+#             })
+
+#         except User.DoesNotExist:
+#             return Response({"error": "User not found"}, status=status.HTTP_404_NOT_FOUND)
+#         except Exception as e:
+#             return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+# from rest_framework.views import APIView
+# from rest_framework.response import Response
+# from datetime import datetime
+# from bs4 import BeautifulSoup
+# import re
+# from core.models import Order
+
+# class ParseFlipkartEmailsView(APIView):
+#     """
+#     View to parse Flipkart order emails and extract structured order details.
+#     Accepts POST with 'emails' list containing raw HTML emails.
+#     """
+
+#     def post(self, request):
+#         emails = request.data.get("emails", [])
+#         if not emails:
+#             return Response({"error": "No emails provided"}, status=400)
+
+#         parsed_orders = []
+
+#         for html_content in emails:
+#             try:
+#                 soup = BeautifulSoup(html_content, "html.parser")
+
+#                 # --- Determine order status ---
+#                 text = soup.get_text(separator="\n").strip()
+#                 status_text = "Unknown"
+#                 if "Order Placed" in text or "Your order has been successfully placed" in text:
+#                     status_text = "Confirmed"
+#                 elif "Item Cancelled" in text or "has been cancelled" in text:
+#                     status_text = "Cancelled"
+
+#                 # --- Extract order info ---
+#                 order_id = None
+#                 order_date = None
+#                 delivery_date = None
+
+#                 if status_text == 'Confirmed':
+#                     order_id_match = re.search(r"Order ID\s*(OD\d+)", text)
+#                     order_id = order_id_match.group(1) if order_id_match else None
+
+#                     order_date_match = re.search(r"Order placed on\s*([A-Za-z]{3,9}\s+\d{1,2},\s*\d{4})", text)
+#                     if order_date_match:
+#                         order_date = datetime.strptime(order_date_match.group(1), "%b %d, %Y")
+
+#                     delivery_date_match = re.search(r"Delivery\s*by\s*[\w,]*\s*(\w{3,9}\s*\d{1,2},\s*\d{4})", text)
+#                     if delivery_date_match:
+#                         delivery_date = datetime.strptime(delivery_date_match.group(1), "%b %d, %Y")
+
+#                 elif status_text == 'Cancelled':
+#                     order_id_match = re.search(r"order\s+(OD\d+)", text, re.IGNORECASE)
+#                     order_id = order_id_match.group(1) if order_id_match else None
+
+#                     order_date = Order.objects.get(order_id=order_id).ordered_date
+#                     total_price = Order.objects.get(order_id=order_id).total_amount
+                    
+#                 # --- Extract products with price and quantity ---
+#                 products = []
+#                 p_tags = soup.find_all("p")
+#                 i = 0
+#                 while i < len(p_tags):
+#                     p_text = p_tags[i].get_text(" ", strip=True)
+#                     price_match = re.search(r"₨\.?\s*([\d,]+\.?\d*)", p_text)
+#                     if price_match:
+#                         price = price_match.group(1)
+#                         product_name = re.sub(r"₨\.?\s*[\d,]+", "", p_text).strip()
+
+#                         # Skip non-product lines
+#                         if not product_name or "Amount Payable" in product_name or "Item(s) total" in product_name:
+#                             i += 1
+#                             continue
+                        
+#                         # Check next 2 <p> tags for Qty
+#                         for j in range(1, 3):
+#                             if i + j < len(p_tags):
+#                                 next_text = p_tags[i + j].get_text(" ", strip=True)
+#                                 qty_match = re.search(r"Qty:\s*(\d+)", next_text)
+#                                 if qty_match:
+#                                     quantity = int(qty_match.group(1))
+#                                     break
+
+#                         products.append({
+#                             "product_name": product_name,
+#                             "price": price.strip(),
+#                             "quantity": quantity
+#                         })
+#                     i += 1
+
+#                 # --- Extract seller ---
+#                 seller_match = re.search(r"Seller:\s*([\w\d]+)", text)
+#                 seller = seller_match.group(1) if seller_match else None
+
+#                 # --- Extract total order price ---
+#                 total_price = None
+#                 if status_text == 'Confirmed':
+#                     total_match = re.search(r"Amount Payable\s*₨\.?\s*([\d,]+\.?\d*)", text)
+#                     total_price = total_match.group(1) if total_match else None
+
+#                 parsed_orders.append({
+#                     "order_id": order_id,
+#                     "status": status_text,
+#                     "order_date": order_date,
+#                     "products": products,
+#                     "total_amount": total_price,
+#                     "seller": seller,
+#                     "delivery_date": delivery_date,
+#                 })
+
+#             except Exception as e:
+#                 parsed_orders.append({"error": str(e)})
+
+#         return Response({
+#             "parsed_count": len(parsed_orders),
+#             "orders": parsed_orders
+#         }, status=200)

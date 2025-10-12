@@ -54,59 +54,44 @@ def fetch_flipkart_emails_for_user(user_id):
 
         emails_data = []
 
-        if not messages:
-            return []
+        if len(messages)>0:
+            for msg in messages:
+                msg_data = service.users().messages().get(
+                    userId='me', id=msg['id']
+                ).execute()
+                payload = msg_data.get('payload', {})
+                parts = payload.get('parts', [])
+                body_data = None
+                headers=payload['headers']
+                date_header = next((h['value'] for h in headers if h['name'].lower() == 'date'), None)
 
-        # --- Prepare last checked timestamp ---
-        latest_timestamp = user.last_mail_checked
-        if latest_timestamp is None:
-            latest_timestamp = datetime(1970, 1, 1, tzinfo=timezone.utc)
-            user.last_mail_checked = latest_timestamp
-            user.save()
+                try:
+                    msg_datetime = parsedate_to_datetime(date_header)
+                except Exception:
+                    continue
 
-        ist = pytz.timezone('Asia/Kolkata')
-        latest_timestamp = latest_timestamp.astimezone(ist)
+                latest_timestamp = user.last_mail_checked
 
-        # --- Loop through all messages ---
-        for msg in messages:
-            msg_data = service.users().messages().get(userId='me', id=msg['id']).execute()
-            payload = msg_data.get('payload', {})
-            parts = payload.get('parts', [])
-            headers = payload.get('headers', [])
+                if latest_timestamp is None:
+                    latest_timestamp = datetime(1970, 1, 1, tzinfo=timezone.utc)
+                    user.last_mail_checked = latest_timestamp
+                    user.save()
+                
+                ist = pytz.timezone('Asia/Kolkata')
 
-            # Extract sent time
-            date_header = next((h['value'] for h in headers if h['name'].lower() == 'date'), None)
-            if not date_header:
-              continue
-
-            try:
-                msg_datetime = parsedate_to_datetime(date_header)
-                # Always normalize to UTC for consistency
-                msg_datetime = msg_datetime.astimezone(timezone.utc)
-            except Exception:
-                continue
-
-            # Ensure latest_timestamp is also timezone-aware in UTC
-            if latest_timestamp.tzinfo is None:
-                latest_timestamp = latest_timestamp.replace(tzinfo=timezone.utc)
-
-            # Skip older emails
-            if msg_datetime <= latest_timestamp:
-                continue
-
-            # Extract HTML body
-            body_data = None
-            for part in parts:
-                if part.get('mimeType') == 'text/html':
-                    body_data = part['body'].get('data')
-                    break
-
-            if not body_data:
-                continue
-
-            # Decode and clean HTML body
-            decoded_body = base64.urlsafe_b64decode(body_data).decode('utf-8')
-            clean_text = html_to_clean_text(decoded_body)
+                latest_timestamp =latest_timestamp.astimezone(ist)
+                
+                if msg_datetime <= latest_timestamp:
+                    continue
+                
+                for part in parts:
+                    if part.get('mimeType') == 'text/html':
+                        body_data = part['body'].get('data')
+                        break
+                
+                if body_data:
+                    decoded_body = base64.urlsafe_b64decode(body_data).decode('utf-8')
+                    email_bodies.append(decoded_body)
 
             emails_data.append({
                 "body": clean_text,
