@@ -1,5 +1,4 @@
-// src/pages/OrdersPage.jsx
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../api";
 import {
@@ -15,46 +14,86 @@ import {
   Divider,
   Button,
   Stack,
+  Chip,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 
-function OrdersPage() {
+// Helper to format date
+const formatDate = (date) =>
+  date ? new Date(date).toLocaleDateString() : "Not Available";
+
+// Status color mapping
+const STATUS_COLORS = {
+  confirmed: "success",
+  shipped: "warning",
+  delivered: "primary",
+  cancelled: "error",
+};
+
+const OrdersPage = () => {
   const { userId } = useParams();
   const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
 
-  useEffect(() => {
-    fetchOrders();
-  }, [userId]);
-
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
     try {
       const res = await api.get(`orders/?user_id=${userId}`);
       setOrders(res.data.orders);
-    } catch (error) {
-      console.error(error);
+    } catch (err) {
+      console.error(err);
     }
+  }, [userId]);
+
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
+
+  const handleBack = () => navigate("/"); // Back to user list
+
+  const getStatusColor = (status) =>
+    STATUS_COLORS[status?.toLowerCase()] || "default";
+
+  const getOverallStatus = (products) => {
+    const statuses = products.map((p) => p.status?.toLowerCase());
+    if (statuses.includes("delivered")) return "Delivered";
+    if (statuses.includes("confirmed")) return "Confirmed";
+    if (statuses.every((s) => s === "cancelled")) return "Cancelled";
+    return "Pending";
   };
 
-  const handleBack = () => {
-    navigate("/"); // Back to user list
-  };
+  // Product table row component
+  const ProductRow = ({ product }) => (
+    <TableRow sx={{ "&:hover": { backgroundColor: "#f9f9f9" } }}>
+      <TableCell>{product.product_name}</TableCell>
+      <TableCell>{product.seller}</TableCell>
+      <TableCell>₹{product.price}</TableCell>
+      <TableCell>{product.quantity}</TableCell>
+      <TableCell>
+        <Chip
+          label={product.status?.toUpperCase()}
+          color={getStatusColor(product.status)}
+          size="small"
+          variant="outlined"
+        />
+      </TableCell>
+      <TableCell>{formatDate(product.expected_delivery_date)}</TableCell>
+      <TableCell>{formatDate(product.actual_delivery_date)}</TableCell>
+    </TableRow>
+  );
 
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        background: "linear-gradient(120deg, #f1f8e9, #c8e6c9)",
-        py: 6,
-      }}
-    >
+    <Box sx={{ minHeight: "100vh", backgroundColor: "#fff", py: 6 }}>
       <Box sx={{ maxWidth: 900, mx: "auto", px: { xs: 2, md: 4 } }}>
-        {/* Back Button */}
         <Button
           variant="outlined"
           startIcon={<ArrowBackIcon />}
           onClick={handleBack}
-          sx={{ mb: 4 }}
+          sx={{
+            mb: 4,
+            borderColor: "#1976d2",
+            color: "#1976d2",
+            "&:hover": { backgroundColor: "#e3f2fd", borderColor: "#115293" },
+          }}
         >
           Back to Users
         </Button>
@@ -62,7 +101,7 @@ function OrdersPage() {
         <Typography
           variant="h4"
           gutterBottom
-          sx={{ fontWeight: 600, mb: 4, color: "#2e7d32" }}
+          sx={{ fontWeight: 600, mb: 4, color: "#1976d2" }}
         >
           Order History
         </Typography>
@@ -72,97 +111,87 @@ function OrdersPage() {
             No orders found yet.
           </Typography>
         ) : (
-          orders.map((order) => (
-            <Card
-              key={order.order_id}
-              sx={{
-                mb: 4,
-                boxShadow: 4,
-                borderRadius: 3,
-                transition: "all 0.3s ease",
-                "&:hover": { boxShadow: 7, transform: "scale(1.02)" },
-              }}
-            >
-              <CardContent>
-                <Box
-                  sx={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    mb: 1,
-                  }}
-                >
-                  <Typography variant="h6" fontWeight={500}>
-                    Order ID: {order.order_id || "-"}
-                  </Typography>
-                  <Typography
-                    variant="subtitle1"
+          orders.map((order) => {
+            const overallStatus = getOverallStatus(order.products);
+            return (
+              <Card
+                key={order.id}
+                sx={{
+                  mb: 4,
+                  boxShadow: 2,
+                  borderRadius: 2,
+                  transition: "all 0.3s ease",
+                  backgroundColor: "#fff",
+                  "&:hover": { boxShadow: 4, transform: "scale(1.02)" },
+                }}
+              >
+                <CardContent>
+                  <Box
                     sx={{
-                      color:
-                        order.status === "Confirmed" ? "#2e7d32" : "#d32f2f",
-                      fontWeight: 500,
+                      display: "flex",
+                      justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      mb: 1,
                     }}
                   >
-                    {order.status || "Pending"}
-                  </Typography>
-                </Box>
+                    <Typography variant="h6" fontWeight={500} color="#1565c0">
+                      Order ID: {order.order_id}
+                    </Typography>
+                    <Chip
+                      label={overallStatus.toUpperCase()}
+                      color={getStatusColor(overallStatus)}
+                      variant="filled"
+                      sx={{ fontWeight: 600 }}
+                    />
+                  </Box>
 
-                <Divider sx={{ mb: 2 }} />
+                  <Divider sx={{ mb: 2, borderColor: "#e0e0e0" }} />
 
-                {/* Products Table */}
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell sx={{ fontWeight: 600 }}>Product</TableCell>
-                      <TableCell sx={{ fontWeight: 600 }}>Price</TableCell>
-                      <TableCell sx={{ fontWeight: 600 }}>Qty</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {order.products.map((product, idx) => (
-                      <TableRow key={idx}>
-                        <TableCell>{product.product_name}</TableCell>
-                        <TableCell>₹{product.price}</TableCell>
-                        <TableCell>{product.quantity}</TableCell>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow sx={{ backgroundColor: "#fff" }}>
+                        {[
+                          "Product",
+                          "Seller",
+                          "Price",
+                          "Qty",
+                          "Status",
+                          "Expected Delivery",
+                          "Actual Delivery",
+                        ].map((head) => (
+                          <TableCell key={head} sx={{ fontWeight: 600 }}>
+                            {head}
+                          </TableCell>
+                        ))}
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHead>
+                    <TableBody>
+                      {order.products.map((p) => (
+                        <ProductRow key={p.id} product={p} />
+                      ))}
+                    </TableBody>
+                  </Table>
 
-                {/* Order Details */}
-                <Stack
-                  direction={{ xs: "column", sm: "row" }}
-                  spacing={{ xs: 1, sm: 4 }}
-                  mt={2}
-                >
-                  <Typography variant="body2">
-                    <strong>Total:</strong> ₹{order.total_amount || 0}
-                  </Typography>
-                  <Typography variant="body2">
-                    <strong>Seller:</strong> {order.seller || "-"}
-                  </Typography>
-                  <Typography variant="body2">
-                    <strong>Order Date:</strong>{" "}
-                    {order.ordered_date
-                      ? new Date(order.ordered_date).toLocaleDateString()
-                      : "-"}
-                  </Typography>
-                  <Typography variant="body2">
-                    <strong>Expected Delivery:</strong>{" "}
-                    {order.expected_delivery_date
-                      ? new Date(
-                          order.expected_delivery_date
-                        ).toLocaleDateString()
-                      : "N/A"}
-                  </Typography>
-                </Stack>
-              </CardContent>
-            </Card>
-          ))
+                  <Stack
+                    direction={{ xs: "column", sm: "row" }}
+                    spacing={{ xs: 1, sm: 4 }}
+                    mt={2}
+                  >
+                    <Typography variant="body2" color="#1565c0">
+                      <strong>Total Amount:</strong> ₹{order.total_amount || 0}
+                    </Typography>
+                    <Typography variant="body2" color="#1565c0">
+                      <strong>Order Date:</strong> {formatDate(order.ordered_date)}
+                    </Typography>
+                  </Stack>
+                </CardContent>
+              </Card>
+            );
+          })
         )}
       </Box>
     </Box>
   );
-}
+};
 
 export default OrdersPage;

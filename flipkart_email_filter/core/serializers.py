@@ -22,11 +22,11 @@ from .models import Order, Product
 class ProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
-        fields = ['product_name', 'price', 'quantity']
+        fields = '__all__'
 
 class OrderSerializer(serializers.ModelSerializer):
     products = ProductSerializer(many=True) 
 
     class Meta:
         model = Order
-        fields = ['order_id', 'status', 'ordered_date', 'expected_delivery_date', 'total_amount', 'seller', 'products']
+        fields = '__all__'

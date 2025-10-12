@@ -14,12 +14,10 @@ class User(models.Model):
 class Order(models.Model):
     user = models.ForeignKey(User,on_delete=models.CASCADE)
     order_id = models.CharField(max_length=200)
-    status = models.CharField(50)
-    expected_delivery_date = models.DateField(null=True,blank=True)
-    actual_delivery_date = models.DateField(null=True,blank=True)
     ordered_date = models.DateField(null=True,blank=True)
     total_amount = models.FloatField(null=True)
-    seller = models.CharField(max_length=300,null=True)
+    mail_type = models.CharField(50)
+
     
     def __str__(self):
         return self.order_id
@@ -29,6 +27,11 @@ class Product(models.Model):
     product_name = models.CharField(max_length=300)
     price = models.FloatField()
     quantity = models.IntegerField()
+    seller = models.CharField(max_length=300,null=True)
+    status = models.CharField(50,default="confirmed")
+    expected_delivery_date = models.DateField(null=True,blank=True)
+    actual_delivery_date = models.DateField(null=True,blank=True)
+
     
     def __str__(self):
         return self.product_name
